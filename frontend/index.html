@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard | Sales Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans">
+    <aside class="w-64 bg-slate-900 text-white fixed h-full p-8 shadow-2xl">
+        <h1 class="text-2xl font-black text-indigo-400 mb-10 italic">SALES PRO</h1>
+        <nav class="space-y-4">
+            <a href="index.html" class="block p-3 bg-indigo-600 rounded-xl font-bold">DASHBOARD</a>
+            <a href="admin.html" class="block p-3 text-slate-400 hover:text-white font-bold">ADMIN SETUP</a>
+        </nav>
+    </aside>
+
+    <main class="ml-64 flex-1 p-10">
+        <header class="flex justify-between items-center mb-10">
+            <div><h2 class="text-4xl font-black text-slate-800">Intelligence Hub</h2><p class="text-slate-400 font-bold">Campaign-level lead prioritization.</p></div>
+            <div class="flex items-center space-x-4">
+                <select id="sourceFilter" onchange="fetchLeads()" class="bg-white border-2 border-slate-200 px-4 py-3 rounded-2xl font-bold text-sm shadow-sm focus:border-indigo-500 outline-none"></select>
+                <button onclick="fetchLeads()" class="bg-slate-900 text-white px-8 py-3 rounded-2xl font-black hover:scale-105 transition shadow-lg">SYNC</button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-3 gap-6 mb-10" id="analytics"></div>
+
+        <div class="bg-white rounded-[2.5rem] border-2 border-slate-100 shadow-xl overflow-hidden">
+            <table class="w-full text-left">
+                <thead class="bg-slate-50 border-b-2 border-slate-100 text-[10px] uppercase font-black tracking-widest text-slate-400">
+                    <tr><th class="p-6">Lead</th><th class="p-6">Score</th><th class="p-6">Temp</th><th class="p-6 text-right">Outreach</th></tr>
+                </thead>
+                <tbody id="lead-list" class="divide-y-2 divide-slate-50"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <div id="sidePanel" class="fixed right-0 top-0 h-full w-[450px] bg-white shadow-2xl transform translate-x-full transition-all duration-500 z-50 p-10 overflow-y-auto">
+        <div class="flex justify-between items-center mb-8"><h3 id="panelTitle" class="text-2xl font-black">Details</h3><button onclick="closePanel()" class="text-slate-300 hover:text-slate-900 text-3xl">✕</button></div>
+        <div id="panelBody"></div>
+    </div>
+
+    <script>
+        const API = "http://127.0.0.1:8000";
+
+        async function fetchLeads() {
+            const aRes = await fetch(`${API}/analytics/summary`);
+            const a = await aRes.json();
+            document.getElementById('analytics').innerHTML = `
+                <div class="bg-white p-8 rounded-3xl shadow-sm border"><p class="text-slate-400 font-black text-xs uppercase mb-2">Total System</p><p class="text-4xl font-black">${a.total_leads}</p></div>
+                <div class="bg-indigo-600 p-8 rounded-3xl shadow-xl text-white"><p class="text-indigo-200 font-black text-xs uppercase mb-2">High Value</p><p class="text-4xl font-black">${a.hot_leads}</p></div>
+                <div class="bg-white p-8 rounded-3xl shadow-sm border"><p class="text-slate-400 font-black text-xs uppercase mb-2">Readiness</p><p class="text-4xl font-black">${a.readiness}</p></div>
+            `;
+
+            const fRes = await fetch(`${API}/source-files/`);
+            const files = await fRes.json();
+            const filter = document.getElementById('sourceFilter');
+            const current = filter.value;
+            filter.innerHTML = '<option value="">All CSV Batches</option>' + files.map(f => `<option value="${f.id}" ${current == f.id ? 'selected':''}>${f.filename}</option>`).join('');
+
+            const res = await fetch(filter.value ? `${API}/leads/?source_id=${filter.value}` : `${API}/leads/`);
+            const leads = await res.json();
+            document.getElementById('lead-list').innerHTML = leads.map(l => `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="p-6"><p class="font-black text-slate-800">${l.name}</p><p class="text-xs text-slate-400 font-bold uppercase">${l.job_title} | Fleet: ${l.company_size}</p></td>
+                    <td class="p-6"><div class="flex items-center"><span class="text-2xl font-black text-indigo-600 mr-4">${l.score}</span><button onclick="showWhy(${l.id})" class="text-[9px] font-black bg-slate-100 px-2 py-1 rounded text-slate-500 hover:bg-slate-200">WHY?</button></div></td>
+                    <td class="p-6"><span class="px-3 py-1 rounded-xl text-[10px] font-black text-white uppercase ${l.status === 'Hot' ? 'bg-red-500' : (l.status === 'Warm' ? 'bg-amber-500' : 'bg-slate-300')} shadow-lg">${l.status}</span></td>
+                    <td class="p-6 text-right"><button onclick="generateAI(${l.id})" class="bg-slate-900 text-white px-5 py-2 rounded-xl text-[10px] font-black uppercase hover:bg-black">Generate AI</button></td>
+                </tr>
+            `).join('');
+        }
+
+        async function showWhy(id) {
+            const res = await fetch(`${API}/leads/${id}/explain`);
+            const d = await res.json();
+            openPanel("Reasoning Path", `<div class="bg-indigo-50 p-6 rounded-3xl mb-6"><p class="text-6xl font-black text-indigo-600">${d.score}</p></div><div class="space-y-3">${d.reasons.map(r => `<div class="p-4 bg-white border-2 border-emerald-50 rounded-2xl text-emerald-800 text-sm font-bold flex items-center">✓ ${r}</div>`).join('')}</div>`);
+        }
+
+        async function generateAI(id) {
+            const btn = event.target; btn.innerText = "THINKING...";
+            await fetch(`${API}/leads/${id}/generate-ai-message/`, { method: 'POST' });
+            btn.innerText = "GENERATE AI";
+            const res = await fetch(`${API}/leads/${id}/history`);
+            const h = await res.json();
+            openPanel("Communication History", h.map(m => `<div class="p-5 rounded-3xl ${m.sender === 'AI' ? 'bg-indigo-50 text-indigo-900 border' : 'bg-slate-50 border'} mb-4 text-sm font-medium"><p class="text-[9px] font-black uppercase mb-1 opacity-40">${m.sender}</p>${m.content}</div>`).join(''));
+        }
+
+        function openPanel(t, b) { document.getElementById('panelTitle').innerText = t; document.getElementById('panelBody').innerHTML = b; document.getElementById('sidePanel').classList.remove('translate-x-full'); }
+        function closePanel() { document.getElementById('sidePanel').classList.add('translate-x-full'); }
+        fetchLeads();
+    </script>
+</body>
+</html>

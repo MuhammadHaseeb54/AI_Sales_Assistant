@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin | Sales Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 flex min-h-screen font-sans">
+    <aside class="w-64 bg-slate-900 text-white p-8 fixed h-full">
+        <h1 class="text-2xl font-black text-indigo-400 mb-10 italic">SALES PRO</h1>
+        <nav class="space-y-4">
+            <a href="index.html" class="block p-3 text-slate-400 hover:text-white font-bold">DASHBOARD</a>
+            <a href="admin.html" class="block p-3 bg-indigo-600 rounded-xl font-bold">ADMIN SETUP</a>
+        </nav>
+    </aside>
+
+    <main class="ml-64 flex-1 p-10">
+        <h2 class="text-4xl font-black mb-10 text-slate-800">Engineering Panel</h2>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-10">
+            <div class="bg-white p-8 rounded-3xl shadow-sm border col-span-2">
+                <h3 class="text-xl font-bold mb-6 text-indigo-600">Knowledge Axioms</h3>
+                <form id="setupForm" class="space-y-4">
+                    <input type="text" id="niche" placeholder="Niche" class="w-full border p-4 rounded-xl bg-slate-50">
+                    <input type="text" id="pricing" placeholder="Pricing" class="w-full border p-4 rounded-xl bg-slate-50">
+                    <textarea id="services" placeholder="Services" class="w-full border p-4 rounded-xl bg-slate-50 h-24"></textarea>
+                    <button class="w-full bg-indigo-600 text-white py-4 rounded-xl font-black uppercase shadow-lg shadow-indigo-200">Save Configuration</button>
+                </form>
+            </div>
+
+            <div class="bg-white p-8 rounded-3xl shadow-sm border">
+                <h3 class="text-xl font-bold mb-6 text-emerald-600">Logic Rules</h3>
+                <form id="ruleForm" class="space-y-4">
+                    <select id="field" class="w-full border p-4 rounded-xl bg-slate-50 font-bold"><option value="job_title">Job Title</option><option value="company_size">Fleet Size</option></select>
+                    <input type="text" id="value" placeholder="Value" class="w-full border p-4 rounded-xl bg-slate-50">
+                    <input type="number" id="points" placeholder="Points" class="w-full border p-4 rounded-xl bg-slate-50">
+                    <input type="text" id="reason" placeholder="Explanation" class="w-full border p-4 rounded-xl bg-slate-50">
+                    <button class="w-full bg-emerald-600 text-white py-4 rounded-xl font-black uppercase shadow-lg shadow-emerald-200">Add Rule</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="bg-slate-900 p-10 rounded-[3rem] text-white">
+            <h3 class="text-2xl font-black mb-2 text-center">Batch Management</h3>
+            <p class="text-slate-400 text-center mb-10">Upload multiple CSV files to build your campaign database.</p>
+            
+            <div class="flex flex-col items-center space-y-4 mb-10">
+                <input type="file" id="csvFile" class="hidden" onchange="document.getElementById('fileName').innerText = 'Selected: ' + this.files[0].name">
+                <button onclick="document.getElementById('csvFile').click()" class="bg-indigo-600 px-10 py-4 rounded-2xl font-black hover:bg-indigo-500">SELECT CSV</button>
+                <p id="fileName" class="text-indigo-300 text-sm italic font-bold">No file chosen</p>
+                <button onclick="uploadCSV()" id="uploadBtn" class="bg-white text-slate-900 px-10 py-4 rounded-2xl font-black hover:bg-slate-100">UPLOAD & PROCESS</button>
+            </div>
+
+            <div class="overflow-hidden rounded-2xl border border-slate-700 bg-slate-800/50">
+                <table class="w-full text-left">
+                    <thead class="bg-slate-800 text-slate-400 uppercase text-xs">
+                        <tr><th class="p-4">Filename</th><th class="p-4">Date</th><th class="p-4 text-center">Leads</th><th class="p-4 text-right">Action</th></tr>
+                    </thead>
+                    <tbody id="file-list" class="divide-y divide-slate-800 text-sm"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const API = "http://127.0.0.1:8000";
+
+        document.getElementById('setupForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const params = new URLSearchParams({ niche: document.getElementById('niche').value, services: document.getElementById('services').value, pricing: document.getElementById('pricing').value });
+            await fetch(`${API}/admin/setup-business/?${params}`, { method: 'POST' });
+            alert("Knowledge Axioms Set.");
+        };
+
+        document.getElementById('ruleForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const params = new URLSearchParams({ field: document.getElementById('field').value, value: document.getElementById('value').value, points: document.getElementById('points').value, reason: document.getElementById('reason').value });
+            await fetch(`${API}/admin/add-rule/?${params}`, { method: 'POST' });
+            alert("Logic Rule Ingested.");
+        };
+
+        async function uploadCSV() {
+            const f = document.getElementById('csvFile').files[0];
+            if (!f) return alert("Select a file first.");
+            const fd = new FormData(); fd.append("file", f);
+            
+            const btn = document.getElementById('uploadBtn');
+            btn.innerText = "PROCESSING..."; btn.disabled = true;
+
+            const res = await fetch(`${API}/leads/upload-csv/`, { method: 'POST', body: fd });
+            if (res.ok) {
+                alert("Upload Complete.");
+                document.getElementById('fileName').innerText = "No file chosen";
+                fetchFiles();
+            }
+            btn.innerText = "UPLOAD & PROCESS"; btn.disabled = false;
+        }
+
+        async function fetchFiles() {
+            const res = await fetch(`${API}/source-files/`);
+            const data = await res.json();
+            document.getElementById('file-list').innerHTML = data.map(f => `
+                <tr>
+                    <td class="p-4 font-bold text-indigo-400">${f.filename}</td>
+                    <td class="p-4 text-slate-500">${new Date(f.upload_date).toLocaleDateString()}</td>
+                    <td class="p-4 text-center font-black">${f.lead_count}</td>
+                    <td class="p-4 text-right"><button onclick="deleteFile(${f.id})" class="text-red-500 font-black hover:underline">DELETE</button></td>
+                </tr>
+            `).join('');
+        }
+        async function deleteFile(id) { if(confirm("Delete batch?")) { await fetch(`${API}/source-files/${id}`, {method:'DELETE'}); fetchFiles(); } }
+        fetchFiles();
+    </script>
+</body>
+</html>
